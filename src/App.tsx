@@ -1,76 +1,322 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Header } from "./components/Header";
 import { Navigation } from "./components/Navigation";
 import { RiskDashboard } from "./components/RiskDashboard";
-import { VideoDetector } from "./components/VideoDetector";
+import { CCTVMonitoring } from "./components/CCTVMonitoring";
 import { AIAnalyzer } from "./components/AIAnalyzer";
 import { EvacuationSimulator } from "./components/EvacuationSimulator";
 import { ComplianceTracker } from "./components/ComplianceTracker";
 import { AIChatbot } from "./components/AIChatbot";
 import { EmergencyModal } from "./components/EmergencyModal";
 
-import { Zone, Extinguisher, IncidentAlert } from "./types";
-import { initialZones, initialExtinguishers, initialAlerts } from "./data/mockData";
+import {
+  Zone,
+  Extinguisher,
+  CameraFeed,
+  CameraRuntimeState,
+  CameraAnalysisState,
+  CCTVAlert,
+  CCTVMonitoringConfig,
+  CCTVMonitoringSummary,
+  EmergencyStatusLevel,
+  AnalysisHistoryEntry,
+  RiskTrendPoint,
+} from "./types";
+import { initialZones, initialExtinguishers } from "./data/mockData";
+import { DEFAULT_CAMERAS, createInitialCameraState } from "./data/cameras";
+import { DEFAULT_CCTV_INTERVAL_MS } from "./data/cctvMonitoring";
+import {
+  buildTrendPointFromCCTV,
+  buildTrendPointFromImage,
+} from "./data/riskAssessment";
+
+const EMPTY_CCTV_SUMMARY: CCTVMonitoringSummary = {
+  camerasWithActiveHazards: 0,
+  totalActiveAlerts: 0,
+  activeSmokeFireAlerts: 0,
+  criticalAlerts: 0,
+  unacknowledgedAlerts: 0,
+};
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<string>("video-detector");
-  const [zones, setZones] = useState<Zone[]>(initialZones);
+  const [activeTab, setActiveTab] = useState<string>("cctv");
+  const [zones] = useState<Zone[]>(initialZones);
   const [extinguishers, setExtinguishers] = useState<Extinguisher[]>(initialExtinguishers);
-  const [alerts, setAlerts] = useState<IncidentAlert[]>(initialAlerts);
 
-  const [selectedZoneForAnalysis, setSelectedZoneForAnalysis] = useState<Zone | null>(null);
-  const [isPanicModalOpen, setIsPanicModalOpen] = useState<boolean>(false);
+  const [selectedZoneForAnalysis] = useState<Zone | null>(null);
+  const [isEmergencyCenterOpen, setIsEmergencyCenterOpen] = useState<boolean>(false);
+  const [focusedCameraId, setFocusedCameraId] = useState<string | null>(null);
 
-  const handleSelectZoneForAnalysis = (zone: Zone) => {
-    setSelectedZoneForAnalysis(zone);
-    setActiveTab("analyzer");
-  };
+  // Shared CCTV camera catalog & live runtime playback status
+  const [cameras, setCameras] = useState<CameraFeed[]>(DEFAULT_CAMERAS);
+  const [cameraStates, setCameraStates] = useState<Record<string, CameraRuntimeState>>(() =>
+    Object.fromEntries(
+      DEFAULT_CAMERAS.map((cam) => [cam.id, createInitialCameraState(cam.available)])
+    )
+  );
 
-  const unacknowledgedAlertsCount = alerts.filter((a) => !a.acknowledged).length;
+  // Shared AI Hazard Detection session history (uploaded images)
+  const [imageHistory, setImageHistory] = useState<AnalysisHistoryEntry[]>([]);
+
+  // Real risk trend history built strictly from completed AI analyses
+  const [riskTrendPoints, setRiskTrendPoints] = useState<RiskTrendPoint[]>([]);
+
+  // Real CCTV AI Monitoring & Alert state synced with Express backend
+  const [cctvAnalysisMap, setCctvAnalysisMap] = useState<Record<string, CameraAnalysisState>>({});
+  const [cctvAlerts, setCctvAlerts] = useState<CCTVAlert[]>([]);
+  const [cctvConfig, setCctvConfig] = useState<CCTVMonitoringConfig>({
+    enabled: true,
+    intervalMs: DEFAULT_CCTV_INTERVAL_MS,
+  });
+  const [cctvSummary, setCctvSummary] = useState<CCTVMonitoringSummary>(EMPTY_CCTV_SUMMARY);
+  const [emergencyStatus, setEmergencyStatus] = useState<EmergencyStatusLevel>("NORMAL");
+  const [emergencyReason, setEmergencyReason] = useState<string>(
+    "No active fire or smoke hazards detected across monitored feeds."
+  );
+
+  const appendTrendPoints = useCallback((points: RiskTrendPoint[]) => {
+    if (points.length === 0) return;
+    setRiskTrendPoints((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const fresh = points.filter((p) => !existingIds.has(p.id));
+      if (fresh.length === 0) return prev;
+      return [...prev, ...fresh].slice(-60);
+    });
+  }, []);
+
+  const applyCCTVPayload = useCallback((payload: any) => {
+    if (Array.isArray(payload?.cameraStates)) {
+      const nextMap: Record<string, CameraAnalysisState> = {};
+      const newPoints: RiskTrendPoint[] = [];
+      for (const state of payload.cameraStates) {
+        if (state?.cameraId) {
+          nextMap[state.cameraId] = state;
+          const pt = buildTrendPointFromCCTV(state);
+          if (pt) newPoints.push(pt);
+        }
+      }
+      setCctvAnalysisMap(nextMap);
+      appendTrendPoints(newPoints);
+    }
+    if (Array.isArray(payload?.alerts)) {
+      setCctvAlerts(payload.alerts);
+    }
+    if (payload?.config) {
+      setCctvConfig(payload.config);
+    }
+    if (payload?.summary) {
+      setCctvSummary(payload.summary);
+    }
+    if (
+      payload?.emergencyStatus === "NORMAL" ||
+      payload?.emergencyStatus === "WARNING" ||
+      payload?.emergencyStatus === "CRITICAL"
+    ) {
+      setEmergencyStatus(payload.emergencyStatus);
+    }
+    if (typeof payload?.emergencyReason === "string") {
+      setEmergencyReason(payload.emergencyReason);
+    }
+  }, []);
+
+  const syncCCTVStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cctv/monitoring/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success) {
+        applyCCTVPayload(data);
+      }
+    } catch {
+      // Backend unreachable; keep current state without fabricating alerts.
+    }
+  }, [applyCCTVPayload]);
+
+  useEffect(() => {
+    void syncCCTVStatus();
+    // Preload camera catalog availability so Risk Assessment shows real status even before visiting CCTV tab
+    void (async () => {
+      try {
+        const res = await fetch("/api/cameras");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.cameras)) {
+          setCameras(data.cameras);
+        }
+      } catch {
+        // Keep defaults without inventing offline/online state
+      }
+    })();
+  }, [syncCCTVStatus]);
+
+  // Append trend point whenever a new uploaded image analysis completes
+  useEffect(() => {
+    if (imageHistory.length === 0) return;
+    const points = imageHistory.map(buildTrendPointFromImage);
+    appendTrendPoints(points);
+  }, [imageHistory, appendTrendPoints]);
+
+  const handleToggleCCTVMonitoring = useCallback(
+    async (enabled: boolean) => {
+      try {
+        const res = await fetch("/api/cctv/monitoring/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success) {
+          applyCCTVPayload(data);
+        }
+      } catch {
+        // Leave existing config unchanged on network error.
+      }
+    },
+    [applyCCTVPayload]
+  );
+
+  const handleChangeCCTVInterval = useCallback(
+    async (intervalMs: number) => {
+      try {
+        const res = await fetch("/api/cctv/monitoring/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ intervalMs }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success) {
+          applyCCTVPayload(data);
+        }
+      } catch {
+        // Leave existing config unchanged on network error.
+      }
+    },
+    [applyCCTVPayload]
+  );
+
+  const handleAcknowledgeAlert = useCallback(
+    async (alertId: string) => {
+      try {
+        const res = await fetch(`/api/cctv/alerts/${encodeURIComponent(alertId)}/acknowledge`, {
+          method: "POST",
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success) {
+          applyCCTVPayload(data);
+        }
+      } catch {
+        // Ignore transient failure cleanly.
+      }
+    },
+    [applyCCTVPayload]
+  );
+
+  const handleResolveAlert = useCallback(
+    async (alertId: string) => {
+      try {
+        const res = await fetch(`/api/cctv/alerts/${encodeURIComponent(alertId)}/resolve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "Marked as resolved by operator." }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success) {
+          applyCCTVPayload(data);
+        }
+      } catch {
+        // Ignore transient failure cleanly.
+      }
+    },
+    [applyCCTVPayload]
+  );
+
+  const handleClearResolvedAlerts = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cctv/alerts/resolved", {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        applyCCTVPayload(data);
+      }
+    } catch {
+      // Ignore transient failure cleanly.
+    }
+  }, [applyCCTVPayload]);
+
+  const handleViewCameraFeed = useCallback((cameraId: string) => {
+    setFocusedCameraId(cameraId);
+    setActiveTab("cctv");
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[#0c0e12] text-slate-300 font-sans antialiased selection:bg-red-600 selection:text-white flex flex-col min-h-screen justify-between">
+    <div className="min-h-screen bg-[#0c0e12] text-slate-300 font-sans antialiased selection:bg-red-600 selection:text-white flex flex-col justify-between">
       <div className="flex flex-col min-h-screen">
-        {/* Sticky Top Header */}
+        {/* Sticky Top Header (uses real CCTV AI alert counts & dynamic emergency status) */}
         <Header
-          alerts={alerts}
-          onTriggerPanic={() => setIsPanicModalOpen(true)}
-          activeTab={activeTab}
+          activeAlertsCount={cctvSummary.totalActiveAlerts}
+          emergencyStatus={emergencyStatus}
+          onOpenEmergencyCenter={() => setIsEmergencyCenterOpen(true)}
         />
 
         {/* Main Body with Vertical Sidebar & Active Workspace */}
         <div className="flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto">
-          {/* Vertical Navigation Sidebar */}
           <Navigation
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            unacknowledgedAlertsCount={unacknowledgedAlertsCount}
+            unacknowledgedAlertsCount={cctvSummary.unacknowledgedAlerts}
           />
 
-          {/* Main Content Workspace */}
           <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
             {activeTab === "dashboard" && (
               <RiskDashboard
-                zones={zones}
-                setZones={setZones}
-                alerts={alerts}
-                setAlerts={setAlerts}
-                onSelectZoneForAnalysis={handleSelectZoneForAnalysis}
+                cameras={cameras}
+                cameraStates={cameraStates}
+                cctvAnalysisMap={cctvAnalysisMap}
+                cctvAlerts={cctvAlerts}
+                imageHistory={imageHistory}
+                riskTrendPoints={riskTrendPoints}
+                onOpenCamera={handleViewCameraFeed}
+                onOpenImageDetection={() => setActiveTab("analyzer")}
               />
             )}
 
-            {activeTab === "video-detector" && (
-              <VideoDetector onTriggerPanic={() => setIsPanicModalOpen(true)} />
+            {activeTab === "cctv" && (
+              <CCTVMonitoring
+                cameras={cameras}
+                cameraStates={cameraStates}
+                onCamerasChange={setCameras}
+                onCameraStatesChange={setCameraStates}
+                analysisMap={cctvAnalysisMap}
+                alerts={cctvAlerts}
+                config={cctvConfig}
+                summary={cctvSummary}
+                focusedCameraId={focusedCameraId}
+                onClearFocusedCamera={() => setFocusedCameraId(null)}
+                onSyncPayload={applyCCTVPayload}
+                onToggleMonitoring={(enabled) => void handleToggleCCTVMonitoring(enabled)}
+                onChangeInterval={(ms) => void handleChangeCCTVInterval(ms)}
+                onAcknowledgeAlert={(id) => void handleAcknowledgeAlert(id)}
+                onResolveAlert={(id) => void handleResolveAlert(id)}
+                onClearResolvedAlerts={() => void handleClearResolvedAlerts()}
+              />
             )}
 
             {activeTab === "analyzer" && (
-              <AIAnalyzer selectedZoneFromDashboard={selectedZoneForAnalysis} />
+              <AIAnalyzer
+                selectedZoneFromDashboard={selectedZoneForAnalysis}
+                history={imageHistory}
+                onHistoryChange={setImageHistory}
+              />
             )}
 
             {activeTab === "evacuation" && (
               <EvacuationSimulator
-                zones={zones}
-                onTriggerPanic={() => setIsPanicModalOpen(true)}
+                cameras={cameras}
+                cameraStates={cameraStates}
+                cctvAnalysisMap={cctvAnalysisMap}
+                cctvAlerts={cctvAlerts}
+                onOpenCamera={handleViewCameraFeed}
               />
             )}
 
@@ -89,17 +335,22 @@ export default function App() {
 
       {/* Footer Telemetry Strip */}
       <footer className="h-10 bg-[#0c0e12] border-t border-slate-800 px-6 flex items-center justify-between text-[10px] text-slate-500 font-mono mt-auto">
-        <div>LAT: 34.0522° N | LONG: 118.2437° W</div>
-        <div className="hidden sm:block">ENCRYPTED TUNNEL: FIRESAFE_X_992</div>
-        <div>IGNIS-4 MODEL STATUS: 12/12 SYNCHRONIZED</div>
+        <div>FIRESAFE AI · SOFTWARE MONITORING DEMO</div>
+        <div className="hidden sm:block">FEEDS: RECORDED MP4 DEMONSTRATION VIDEOS</div>
+        <div>STATUS: {emergencyStatus}</div>
       </footer>
 
-      {/* Emergency Panic Modal Overlay */}
+      {/* Redesigned Emergency Response Center */}
       <EmergencyModal
-        isOpen={isPanicModalOpen}
-        onClose={() => setIsPanicModalOpen(false)}
+        isOpen={isEmergencyCenterOpen}
+        onClose={() => setIsEmergencyCenterOpen(false)}
+        emergencyStatus={emergencyStatus}
+        emergencyReason={emergencyReason}
+        alerts={cctvAlerts}
+        onAcknowledgeAlert={(id) => void handleAcknowledgeAlert(id)}
+        onResolveAlert={(id) => void handleResolveAlert(id)}
+        onViewCameraFeed={handleViewCameraFeed}
       />
     </div>
   );
 }
-

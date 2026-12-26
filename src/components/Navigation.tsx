@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   LayoutDashboard,
-  Video,
+  Camera,
   ScanEye,
   Navigation as NavIcon,
   ShieldCheck,
@@ -9,7 +9,6 @@ import {
   Menu,
   X,
   Radio,
-  Activity,
   ChevronRight
 } from "lucide-react";
 
@@ -29,31 +28,31 @@ export const Navigation: React.FC<NavigationProps> = ({
   const tabs = [
     {
       id: "dashboard",
-      label: "Sensory Matrix & Risk",
+      label: "Sensor Matrix & Risk",
       icon: LayoutDashboard,
       badge: unacknowledgedAlertsCount > 0 ? unacknowledgedAlertsCount : null,
-      description: "Real-time telemetry & hazard index",
+      description: "AI/CCTV zone matrix & risk",
     },
     {
-      id: "video-detector",
-      label: "AI Video Fire & Smoke",
-      icon: Video,
-      badge: "NEW",
-      description: "Upload video feeds & CCTV scan",
+      id: "cctv",
+      label: "CCTV Monitoring",
+      icon: Camera,
+      badge: null,
+      description: "Hospital camera feeds & playback",
     },
     {
       id: "analyzer",
-      label: "AI Thermal Inspector",
+      label: "AI Hazard Detection",
       icon: ScanEye,
       badge: null,
-      description: "Frame snapshot & Gemini inspector",
+      description: "Image upload & Gemini hazard scan",
     },
     {
       id: "evacuation",
       label: "Evacuation Egress",
       icon: NavIcon,
       badge: null,
-      description: "2D map & emergency route SOPs",
+      description: "Single-floor map & egress routes",
     },
     {
       id: "compliance",
