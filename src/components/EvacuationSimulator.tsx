@@ -32,6 +32,7 @@ import {
   evaluateRoutesForZone,
 } from "../data/evacuationPlan";
 import { formatShortTimestamp } from "../data/riskAssessment";
+import { saveEvacuationHistoryRecord } from "../lib/firestoreHistory";
 
 interface EvacuationSimulatorProps {
   cameras: CameraFeed[];
@@ -226,6 +227,7 @@ export const EvacuationSimulator: React.FC<EvacuationSimulatorProps> = ({
   }, [simActivityLog, cctvAlerts]);
 
   const handleRunSimulation = (scenario: SimulationScenario) => {
+    const hadPreviousSim = Boolean(activeSimulation);
     setActiveSimulation(scenario);
     setSelectedZoneId(scenario.zoneId);
     setShowScenarioMenu(false);
@@ -239,11 +241,44 @@ export const EvacuationSimulator: React.FC<EvacuationSimulatorProps> = ({
       },
       ...prev,
     ]);
+
+    // Compute actual suggested route for the scenario and save to Firestore `evacuationHistory`
+    const simulatedZoneStates = {} as Record<EvacuationZoneId, ComputedZoneState>;
+    for (const z of FLOOR_ZONES) {
+      simulatedZoneStates[z.id] = computeZoneSafetyState(
+        z,
+        cameras,
+        cameraStates,
+        cctvAnalysisMap,
+        scenario
+      );
+    }
+    const routes = evaluateRoutesForZone(scenario.zoneId, simulatedZoneStates);
+    const chosen = routes[0];
+    const exitCfg = chosen
+      ? FLOOR_EXITS.find((e) => e.id === chosen.route.exitId)
+      : undefined;
+    const zoneCfg = FLOOR_ZONES.find((z) => z.id === scenario.zoneId);
+
+    void saveEvacuationHistoryRecord({
+      evacuationId: `evac-${Date.now()}-${scenario.id}`,
+      trigger: scenario.hazardType,
+      affectedZone: zoneCfg?.name || scenario.zoneId,
+      route: chosen ? chosen.route.name : "No clear route available",
+      exitPoint: exitCfg ? `${exitCfg.shortLabel} (${exitCfg.name})` : "Not Available",
+      assemblyPoint: ASSEMBLY_POINT.name,
+      status: hadPreviousSim ? "Updated" : "Generated",
+    });
   };
 
   const handleResetSimulation = () => {
     if (!activeSimulation) return;
-    const endedLabel = activeSimulation.label;
+    const ended = activeSimulation;
+    const zoneCfg = FLOOR_ZONES.find((z) => z.id === ended.zoneId);
+    const exitCfg = primaryRoute
+      ? FLOOR_EXITS.find((e) => e.id === primaryRoute.route.exitId)
+      : undefined;
+
     setActiveSimulation(null);
     setShowScenarioMenu(false);
     setSimActivityLog((prev) => [
@@ -251,11 +286,21 @@ export const EvacuationSimulator: React.FC<EvacuationSimulatorProps> = ({
         id: `sim-reset-${Date.now()}`,
         timestamp: new Date().toISOString(),
         source: "Simulation",
-        message: `SIMULATION ONLY: Reset "${endedLabel}"`,
+        message: `SIMULATION ONLY: Reset "${ended.label}"`,
         tone: "neutral",
       },
       ...prev,
     ]);
+
+    void saveEvacuationHistoryRecord({
+      evacuationId: `evac-cancel-${Date.now()}-${ended.id}`,
+      trigger: "Manual",
+      affectedZone: zoneCfg?.name || ended.zoneId,
+      route: primaryRoute ? primaryRoute.route.name : "Simulation Reset",
+      exitPoint: exitCfg ? `${exitCfg.shortLabel} (${exitCfg.name})` : "Not Available",
+      assemblyPoint: ASSEMBLY_POINT.name,
+      status: "Cancelled",
+    });
   };
 
   // Emergency instructions (scenario-based when simulating, advisory otherwise)
@@ -282,7 +327,7 @@ export const EvacuationSimulator: React.FC<EvacuationSimulatorProps> = ({
               Single-Floor Illustrative Map
             </span>
           </div>
-          <p className="text-xs text-slate-400 font-mono">
+          <p className="text-xs text-slate-400">
             Top-view 2D floor plan connecting all four hospital CCTV zones with dynamic route assessment.
           </p>
         </div>

@@ -29,6 +29,7 @@ import {
   buildTrendPointFromCCTV,
   buildTrendPointFromImage,
 } from "./data/riskAssessment";
+import { saveCCTVAlertDetection } from "./lib/firestoreHistory";
 
 const EMPTY_CCTV_SUMMARY: CCTVMonitoringSummary = {
   camerasWithActiveHazards: 0,
@@ -100,6 +101,12 @@ export default function App() {
     }
     if (Array.isArray(payload?.alerts)) {
       setCctvAlerts(payload.alerts);
+      // Persist only unresolved genuine CCTV hazard detections to Firestore (deduplicated by alert ID)
+      for (const alert of payload.alerts as CCTVAlert[]) {
+        if (alert && alert.status !== "Resolved") {
+          void saveCCTVAlertDetection(alert);
+        }
+      }
     }
     if (payload?.config) {
       setCctvConfig(payload.config);
@@ -333,11 +340,11 @@ export default function App() {
         </div>
       </div>
 
-      {/* Footer Telemetry Strip */}
-      <footer className="h-10 bg-[#0c0e12] border-t border-slate-800 px-6 flex items-center justify-between text-[10px] text-slate-500 font-mono mt-auto">
-        <div>FIRESAFE AI · SOFTWARE MONITORING DEMO</div>
-        <div className="hidden sm:block">FEEDS: RECORDED MP4 DEMONSTRATION VIDEOS</div>
-        <div>STATUS: {emergencyStatus}</div>
+      {/* Footer Branding Strip */}
+      <footer className="h-10 bg-[#0c0e12] border-t border-slate-800 px-6 flex items-center justify-between text-[10px] text-slate-400 tracking-widest uppercase font-medium mt-auto">
+        <div className="text-slate-300 font-semibold">FIRESAFE AI · INTELLIGENT FIRE SAFETY</div>
+        <div className="hidden md:block text-slate-500">SMARTER MONITORING. SAFER SPACES.</div>
+        <div className="hidden sm:block text-slate-400">AI-POWERED FIRE RISK INTELLIGENCE</div>
       </footer>
 
       {/* Redesigned Emergency Response Center */}

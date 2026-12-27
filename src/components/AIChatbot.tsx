@@ -45,40 +45,59 @@ export const AIChatbot: React.FC = () => {
     if (!promptToSend) setInputText("");
     setIsLoading(true);
 
+    const controller = new AbortController();
+    const requestTimer = window.setTimeout(() => controller.abort(), 45_000);
+
     try {
-      const history = messages.map((m) => ({
-        user: m.sender === "user" ? m.text : undefined,
+      const history = messages.slice(-12).map((m) => ({
+        sender: m.sender,
+        text: m.text,
       }));
 
       const response = await fetch("/api/gemini/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ message: text, history }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
-      if (data.success && data.text) {
-        const aiMsg: ChatMessage = {
-          id: `msg-${Date.now() + 1}`,
-          sender: "ai",
-          text: data.text,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        };
-        setMessages((prev) => [...prev, aiMsg]);
-      } else {
-        throw new Error(data.error || "AI failed to generate response");
+      if (!response.ok || !data?.success || !data?.text) {
+        throw new Error(
+          data?.error || `AI assistant request failed (HTTP ${response.status}).`
+        );
       }
+
+      const aiMsg: ChatMessage = {
+        id: `msg-${Date.now() + 1}`,
+        sender: "ai",
+        text: data.text,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      setMessages((prev) => [...prev, aiMsg]);
     } catch (error: any) {
       console.error("Chat error:", error);
+      let friendly =
+        "Unable to reach the FireSafe AI backend. Ensure the server is running and try again.";
+      if (error?.name === "AbortError") {
+        friendly = "The request timed out while waiting for the AI assistant. Please try again.";
+      } else if (error instanceof TypeError && /fetch|network/i.test(error.message || "")) {
+        friendly =
+          "Could not connect to the FireSafe AI backend server. Make sure the server is running on http://localhost:3000.";
+      } else if (error?.message) {
+        friendly = error.message;
+      }
+
       const errorMsg: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
         sender: "ai",
-        text: "I experienced a connection issue while reaching the FireSafe AI backend. Please verify your system configuration.",
+        text: friendly,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
+      window.clearTimeout(requestTimer);
       setIsLoading(false);
     }
   };
@@ -97,7 +116,7 @@ export const AIChatbot: React.FC = () => {
               NFPA KNOWLEDGE ENGINE
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
+          <p className="text-xs text-slate-400 mt-1">
             Instant AI guidance on fire codes, hazard containment, extinguisher classes, and life safety protocols.
           </p>
         </div>

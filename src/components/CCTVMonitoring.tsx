@@ -391,7 +391,7 @@ export const CCTVMonitoring: React.FC<CCTVMonitoringProps> = ({
               Recorded Demo Feeds
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
+          <p className="text-xs text-slate-400 mt-1">
             Automatic muted playback with periodic Gemini Vision smoke &amp; fire frame detection on recorded hospital demo videos.
           </p>
         </div>

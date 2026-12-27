@@ -147,7 +147,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-slate-500 truncate mt-0.5 font-mono">
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
                           {tab.description}
                         </p>
                       </div>

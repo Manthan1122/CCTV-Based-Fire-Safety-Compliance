@@ -276,7 +276,7 @@ export const RiskDashboard: React.FC<RiskDashboardProps> = ({
               SENSOR MATRIX &amp; RISK ASSESSMENT
             </h2>
           </div>
-          <p className="text-xs text-slate-400 font-mono">
+          <p className="text-xs text-slate-400">
             Facility-wide hazard intelligence, zone monitoring and risk assessment.
           </p>
         </div>

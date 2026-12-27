@@ -87,7 +87,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({
                 {statusStyle.label}
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-mono">
+            <p className="text-xs text-slate-400">
               Centralized Fire Safety Alerts &amp; Emergency Monitoring
             </p>
           </div>

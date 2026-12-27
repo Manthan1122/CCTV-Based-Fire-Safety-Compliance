@@ -35,6 +35,7 @@ import {
   getOverallStatusMeta,
   formatAnalysisTimestamp,
 } from "../data/hazardDetection";
+import { saveUploadedImageHazardDetection } from "../lib/firestoreHistory";
 
 interface AIAnalyzerProps {
   selectedZoneFromDashboard?: Zone | null;
@@ -292,6 +293,14 @@ export const AIAnalyzer: React.FC<AIAnalyzerProps> = ({
 
       setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY_ITEMS));
       setActiveHistoryId(entryId);
+
+      // Persist genuine detected hazards to Firestore `detections` (skip NO_VISIBLE_HAZARD / INCONCLUSIVE)
+      if (result.overallStatus === "HAZARD_DETECTED" && result.hazards.length > 0) {
+        const zoneLabel = zoneName.trim() || facilityName.trim();
+        for (const hazard of result.hazards) {
+          void saveUploadedImageHazardDetection(entryId, hazard, zoneLabel);
+        }
+      }
     } catch (err: any) {
       setAnalysisResult(null);
       setPhase("ERROR");
@@ -415,7 +424,7 @@ export const AIAnalyzer: React.FC<AIAnalyzerProps> = ({
               {statusPillMeta.label}
             </span>
           </div>
-          <p className="text-xs text-slate-400 font-mono">
+          <p className="text-xs text-slate-400">
             Upload facility images and use AI-powered visual analysis to identify fire, smoke and potential safety hazards.
           </p>
         </div>

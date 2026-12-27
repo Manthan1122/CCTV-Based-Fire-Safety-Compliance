@@ -81,14 +81,17 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
   const [editInspectionDate, setEditInspectionDate] = useState("");
   const [editRemarks, setEditRemarks] = useState("");
 
-  // Add new extinguisher form
+  // Add new extinguisher form state
   const [serialNumber, setSerialNumber] = useState("");
   const [type, setType] = useState<Extinguisher["type"]>("Class B (CO2)");
   const [locationZone, setLocationZone] = useState(zones[0]?.name || "");
-  const [weightKg, setWeightKg] = useState("6.0");
   const [pressureBar, setPressureBar] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
+  const [newStatus, setNewStatus] = useState<Extinguisher["status"]>("OPTIMAL");
   const [inspectorName, setInspectorName] = useState("");
+  const [newRemarks, setNewRemarks] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Inspection checklist
   const [checklist, setChecklist] = useState<ChecklistItem[]>(INITIAL_CHECKLIST);
@@ -167,30 +170,88 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
     setSelectedExtId(null);
   };
 
+  const resetAddForm = () => {
+    setSerialNumber("");
+    setType("Class B (CO2)");
+    setLocationZone(zones[0]?.name || "");
+    setPressureBar("");
+    setExpiryDate("");
+    setNewStatus("OPTIMAL");
+    setInspectorName("");
+    setNewRemarks("");
+    setFormError(null);
+  };
+
+  const openAddModal = () => {
+    setFormError(null);
+    setSuccessMessage(null);
+    setIsAddingNew(true);
+  };
+
+  const closeAddModal = () => {
+    setIsAddingNew(false);
+    resetAddForm();
+  };
+
   const handleAddExtinguisher = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!serialNumber.trim() || !locationZone.trim() || !expiryDate.trim()) return;
+    const cleanId = serialNumber.trim();
+    const cleanLocation = locationZone.trim();
+    const cleanExpiry = expiryDate.trim();
+    const cleanInspector = inspectorName.trim();
+    const cleanRemarks = newRemarks.trim();
 
+    if (!cleanId) {
+      setFormError("Equipment ID / Serial Number is required.");
+      return;
+    }
+    if (
+      extinguishers.some(
+        (ext) => ext.serialNumber.trim().toLowerCase() === cleanId.toLowerCase()
+      )
+    ) {
+      setFormError(`An extinguisher with Equipment ID "${cleanId}" already exists.`);
+      return;
+    }
+    if (!cleanLocation) {
+      setFormError("Location is required.");
+      return;
+    }
+    if (!cleanExpiry) {
+      setFormError("Expiry Date is required.");
+      return;
+    }
+
+    let parsedPressure = 0;
+    if (pressureBar.trim() !== "") {
+      const p = Number(pressureBar);
+      if (!Number.isFinite(p) || p < 0) {
+        setFormError("Pressure must be a valid non-negative number.");
+        return;
+      }
+      parsedPressure = p;
+    }
+
+    const todayIso = new Date().toISOString().split("T")[0];
     const newExt: Extinguisher = {
       id: `ext-${Date.now()}`,
-      serialNumber: serialNumber.trim(),
+      serialNumber: cleanId,
       type,
-      locationZone: locationZone.trim(),
-      weightKg: Number(weightKg) || 0,
-      pressureBar: pressureBar.trim() ? Number(pressureBar) : 0,
-      expiryDate: expiryDate.trim(),
-      status: "OPTIMAL",
-      lastInspectedBy: inspectorName.trim(),
-      lastInspectionDate: "",
-      remarks: "",
+      locationZone: cleanLocation,
+      weightKg: 0,
+      pressureBar: parsedPressure,
+      expiryDate: cleanExpiry,
+      status: newStatus,
+      lastInspectedBy: cleanInspector,
+      // Record today's inspection date when an operator marks status explicitly
+      lastInspectionDate: cleanInspector || newStatus === "OPTIMAL" ? todayIso : "",
+      remarks: cleanRemarks,
     };
 
     setExtinguishers((prev) => [newExt, ...prev]);
     setIsAddingNew(false);
-    setSerialNumber("");
-    setPressureBar("");
-    setExpiryDate("");
-    setInspectorName("");
+    resetAddForm();
+    setSuccessMessage(`Extinguisher "${cleanId}" was added to the inventory.`);
   };
 
   const updateChecklistChoice = (id: string, choice: ChecklistChoice) => {
@@ -262,7 +323,7 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
               Fire Safety Equipment &amp; NFPA Compliance
             </h2>
           </div>
-          <p className="text-xs text-slate-400 font-mono">
+          <p className="text-xs text-slate-400">
             Monitor fire extinguishers, track maintenance, and manage safety inspections.
           </p>
         </div>
@@ -279,7 +340,7 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
 
           <button
             type="button"
-            onClick={() => setIsAddingNew((v) => !v)}
+            onClick={openAddModal}
             className="px-3.5 py-2 bg-[#11141b] hover:bg-slate-800 text-slate-100 font-semibold rounded border border-slate-700 flex items-center gap-1.5 transition"
           >
             <Plus className="w-3.5 h-3.5 text-emerald-400" />
@@ -287,6 +348,27 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Success Feedback Banner */}
+      {successMessage && (
+        <div
+          role="status"
+          className="bg-emerald-950/50 border border-emerald-700/70 text-emerald-200 rounded-lg px-4 py-3 text-xs flex items-center justify-between gap-3"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{successMessage}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="text-emerald-300 hover:text-white"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* 2. Simple Summary Cards */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -401,129 +483,192 @@ export const ComplianceTracker: React.FC<ComplianceTrackerProps> = ({
         </section>
       )}
 
-      {/* Add Extinguisher Form */}
+      {/* Add Extinguisher Modal */}
       {isAddingNew && (
-        <form
-          onSubmit={handleAddExtinguisher}
-          className="bg-[#0e1117] border border-slate-700 rounded-lg p-5 shadow-lg space-y-4 text-xs font-mono"
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-ext-modal-title"
         >
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-            <h3 className="text-xs uppercase tracking-widest text-white font-bold">
-              Add Fire Extinguisher Record
-            </h3>
-            <button
-              type="button"
-              onClick={() => setIsAddingNew(false)}
-              className="text-slate-400 hover:text-white"
-              aria-label="Close form"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Equipment ID (Required)
-              </label>
-              <input
-                type="text"
-                required
-                value={serialNumber}
-                onChange={(e) => setSerialNumber(e.target.value)}
-                placeholder="e.g., FS-ABC-2001"
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Type
-              </label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as Extinguisher["type"])}
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+          <form
+            onSubmit={handleAddExtinguisher}
+            noValidate
+            className="bg-[#0e1117] border border-slate-700 rounded-xl max-w-xl w-full p-5 shadow-2xl space-y-4 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h3
+                  id="add-ext-modal-title"
+                  className="text-sm font-bold text-white font-sans"
+                >
+                  Add Fire Extinguisher
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Enter equipment details to add a new record to the inventory.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAddModal}
+                className="p-1 text-slate-400 hover:text-white rounded bg-slate-900 border border-slate-700"
+                aria-label="Close Add Extinguisher modal"
               >
-                <option value="Class A (Water/Foam)">Class A (Water/Foam)</option>
-                <option value="Class B (CO2)">Class B (CO2)</option>
-                <option value="Class C (Dry Chemical)">Class C (Dry Chemical)</option>
-                <option value="Class D (Metal)">Class D (Metal)</option>
-                <option value="Class K (Kitchen)">Class K (Kitchen)</option>
-              </select>
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Location (Required)
-              </label>
-              <input
-                type="text"
-                required
-                value={locationZone}
-                onChange={(e) => setLocationZone(e.target.value)}
-                placeholder="e.g., Main Corridor"
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
-              />
+            {formError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-red-950/60 border border-red-700/70 text-red-200 flex items-start gap-2 text-xs"
+              >
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono">
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Equipment ID / Serial No. *
+                </label>
+                <input
+                  type="text"
+                  value={serialNumber}
+                  onChange={(e) => {
+                    setSerialNumber(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="e.g., FS-ABC-2001"
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Extinguisher Type *
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as Extinguisher["type"])}
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                >
+                  <option value="Class A (Water/Foam)">Class A (Water/Foam)</option>
+                  <option value="Class B (CO2)">Class B (CO2)</option>
+                  <option value="Class C (Dry Chemical)">Class C (Dry Chemical)</option>
+                  <option value="Class D (Metal)">Class D (Metal)</option>
+                  <option value="Class K (Kitchen)">Class K (Kitchen)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Location *
+                </label>
+                <input
+                  type="text"
+                  value={locationZone}
+                  onChange={(e) => {
+                    setLocationZone(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="e.g., Main Corridor"
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Pressure (Bar, optional)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={pressureBar}
+                  onChange={(e) => setPressureBar(e.target.value)}
+                  placeholder="Not recorded if blank"
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Expiry Date *
+                </label>
+                <input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => {
+                    setExpiryDate(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Inspection Status *
+                </label>
+                <select
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value as Extinguisher["status"])}
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                >
+                  <option value="OPTIMAL">Good Condition</option>
+                  <option value="NEEDS_SERVICE">Service Required</option>
+                  <option value="DISCHARGED">Discharged (Service Required)</option>
+                  <option value="EXPIRED">Expired</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Inspector Name (optional)
+                </label>
+                <input
+                  type="text"
+                  value={inspectorName}
+                  onChange={(e) => setInspectorName(e.target.value)}
+                  placeholder="Not Recorded if blank"
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] text-slate-400 uppercase mb-1">
+                  Remarks (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={newRemarks}
+                  onChange={(e) => setNewRemarks(e.target.value)}
+                  placeholder="Optional inspection or maintenance notes..."
+                  className="w-full bg-[#11141b] border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Pressure (Bar, optional)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={pressureBar}
-                onChange={(e) => setPressureBar(e.target.value)}
-                placeholder="Leave blank if not recorded"
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
-              />
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800 font-mono">
+              <button
+                type="button"
+                onClick={closeAddModal}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 border border-red-500 text-white font-bold rounded transition"
+              >
+                Save Extinguisher
+              </button>
             </div>
-
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Expiry Date (Required)
-              </label>
-              <input
-                type="date"
-                required
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] text-slate-400 uppercase mb-1">
-                Inspector Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={inspectorName}
-                onChange={(e) => setInspectorName(e.target.value)}
-                placeholder="Not Recorded if blank"
-                className="w-full bg-[#11141b] border border-slate-800 rounded px-3 py-2 text-white focus:outline-none focus:border-red-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setIsAddingNew(false)}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded"
-            >
-              Save Record
-            </button>
-          </div>
-        </form>
+          </form>
+        </div>
       )}
 
       {/* 3. Fire Extinguisher Inventory */}

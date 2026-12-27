@@ -1427,37 +1427,153 @@ Return valid JSON matching this exact structure:
 // Fire Safety AI Assistant Chat Endpoint
 app.post("/api/gemini/chat", async (req, res) => {
   try {
-    const { message, history } = req.body;
+    const { message, history } = req.body || {};
+    const userMessage = sanitizeTextInput(message, 2000);
+
+    if (!userMessage) {
+      return res.status(400).json({
+        success: false,
+        error: "Please enter a question before sending.",
+      });
+    }
 
     const ai = getGeminiClient();
 
     const systemInstruction = `You are FireSafe AI Assistant, an authoritative expert on fire safety engineering, NFPA codes, OSHA standards, industrial hazard mitigation, fire extinguisher operation (PASS method), building evacuation SOPs, and emergency response.
 Keep your answers clear, actionable, structured, and easy to read with bullet points where appropriate. Always prioritize life safety in emergency situations.`;
 
-    const chat = ai.chats.create({
-      model: "gemini-3.6-flash",
-      config: {
-        systemInstruction,
-      },
-    });
-
-    // Send history if provided
+    // Build single-request multi-turn conversation history without wasting extra API calls
+    const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
     if (Array.isArray(history) && history.length > 0) {
-      for (const item of history) {
-        if (item.user) {
-          await chat.sendMessage({ message: item.user });
+      for (const item of history.slice(-12)) {
+        if (item && typeof item === "object") {
+          const userTurn = sanitizeTextInput(item.user ?? (item.sender === "user" ? item.text : ""), 1500);
+          const aiTurn = sanitizeTextInput(item.model ?? (item.sender === "ai" ? item.text : ""), 1500);
+          if (userTurn) {
+            contents.push({ role: "user", parts: [{ text: userTurn }] });
+          } else if (aiTurn && contents.length > 0) {
+            contents.push({ role: "model", parts: [{ text: aiTurn }] });
+          }
         }
       }
     }
+    contents.push({ role: "user", parts: [{ text: userMessage }] });
 
-    const response = await chat.sendMessage({ message: message || "Hello" });
+    const modelsToTry = Array.from(
+      new Set([PRIMARY_GEMINI_VISION_MODEL, ...FALLBACK_GEMINI_VISION_MODELS])
+    );
 
-    return res.json({ success: true, text: response.text });
+    let response: any = null;
+    let usedModel = PRIMARY_GEMINI_VISION_MODEL;
+    let lastError: any = null;
+
+    for (const model of modelsToTry) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), GEMINI_REQUEST_TIMEOUT_MS);
+      try {
+        usedModel = model;
+        response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            abortSignal: controller.signal,
+          },
+        });
+        break;
+      } catch (err: any) {
+        lastError = err;
+        if (process.env.NODE_ENV !== "production") {
+          console.error(`[FireSafeChat] Model "${model}" failed:`, {
+            name: err?.name,
+            status: getErrorStatus(err) || undefined,
+            code: err?.code ?? err?.cause?.code,
+            message: redactSecrets(String(err?.message || err)).slice(0, 400),
+          });
+        }
+        if (!isRetryableModelError(err)) {
+          throw err;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (!response) {
+      throw lastError || new Error("No Gemini model responded.");
+    }
+
+    const replyText = typeof response.text === "string" ? response.text.trim() : "";
+    if (!replyText) {
+      return res.status(502).json({
+        success: false,
+        error: "Gemini AI returned an empty response. Please try rephrasing your question.",
+      });
+    }
+
+    return res.json({ success: true, text: replyText, model: usedModel });
   } catch (error: any) {
-    console.error("Error in FireSafe Chat:", error);
+    const rawMsg = redactSecrets(String(error?.message || error || ""));
+    const statusCode = getErrorStatus(error);
+    const causeCode = String(error?.cause?.code || error?.code || "");
+
+    if (process.env.NODE_ENV !== "production") {
+      console.error("[FireSafeChat] Request failed:", {
+        name: error?.name,
+        status: statusCode || undefined,
+        code: causeCode || undefined,
+        message: rawMsg.slice(0, 400),
+      });
+    } else {
+      console.error("[FireSafeChat] Request failed:", statusCode || error?.name || "error");
+    }
+
+    if (rawMsg.includes("GEMINI_API_KEY")) {
+      return res.status(503).json({
+        success: false,
+        error: "Gemini API key is not configured on the server. Set GEMINI_API_KEY in .env and restart the server.",
+      });
+    }
+    if (error?.name === "AbortError" || /aborted|timeout/i.test(rawMsg)) {
+      return res.status(504).json({
+        success: false,
+        error: "The AI assistant timed out waiting for Gemini. Please try again.",
+      });
+    }
+    if (statusCode === 401 || statusCode === 403 || /api_key_invalid|permission denied|unauthenticated/i.test(rawMsg)) {
+      return res.status(502).json({
+        success: false,
+        error: "Gemini API authentication failed. Verify GEMINI_API_KEY in .env.",
+      });
+    }
+    if (statusCode === 404 || /not_found|no longer available/i.test(rawMsg)) {
+      return res.status(502).json({
+        success: false,
+        error: `The configured Gemini model (${PRIMARY_GEMINI_VISION_MODEL}) is unavailable for this API key.`,
+      });
+    }
+    if (statusCode === 429 || /quota|rate limit|resource_exhausted/i.test(rawMsg)) {
+      return res.status(429).json({
+        success: false,
+        error: "Gemini API quota or rate limit exceeded. Please wait briefly and try again.",
+      });
+    }
+    if (statusCode === 503 || /unavailable|high demand|overloaded/i.test(rawMsg)) {
+      return res.status(503).json({
+        success: false,
+        error: "Gemini AI is temporarily experiencing high demand. Please retry in a moment.",
+      });
+    }
+    if (/fetch failed|enotfound|econnrefused|econnreset|etimedout/i.test(rawMsg) || /ENOTFOUND|ECONNRESET|ETIMEDOUT|ECONNREFUSED/.test(causeCode)) {
+      return res.status(502).json({
+        success: false,
+        error: "Could not reach the Gemini API service due to a network error.",
+      });
+    }
+
     return res.status(500).json({
       success: false,
-      error: error.message || "Failed to communicate with AI Safety Assistant",
+      error: "Unexpected server error while communicating with Ignis AI Assistant.",
     });
   }
 });

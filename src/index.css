@@ -1,1 +1,130 @@
 @import "tailwindcss";
+
+/*
+ * FireSafe AI — Enterprise Dark Charcoal Theme
+ * Visual-only refinement: preserves all existing layouts, component positions, and logic.
+ */
+@theme {
+  /* Typography: Inter for UI, JetBrains Mono for IDs/timestamps/readings */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Refined neutral charcoal palette replacing blue-tinted slate */
+  --color-slate-50: #f6f7f8;
+  --color-slate-100: #eceef0;
+  --color-slate-200: #d5d9df;
+  --color-slate-300: #b4bac3;
+  --color-slate-400: #8c939e;
+  --color-slate-500: #6b727d;
+  --color-slate-600: #4c515a;
+  --color-slate-700: #343840;
+  --color-slate-800: #262930;
+  --color-slate-900: #1b1d22;
+  --color-slate-950: #111215;
+
+  /* Consistent calm enterprise status hues */
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #f59e0b;
+  --color-amber-500: #d97706;
+  --color-orange-400: #fb923c;
+  --color-orange-500: #ea580c;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #111215;
+    color: #d5d9df;
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: #111215;
+    color: #d5d9df;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Subtle, consistent focus rings */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid rgba(148, 163, 184, 0.55);
+    outline-offset: 2px;
+  }
+
+  /* Clean dark charcoal scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #111215;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #2e323a;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3f444f;
+  }
+}
+
+/* Harmonize existing hardcoded dark-blue surface classes to neutral dark charcoal */
+.bg-\[\#0c0e12\] {
+  background-color: #111215 !important;
+}
+
+.bg-\[\#0e1117\] {
+  background-color: #181a1f !important;
+}
+
+.bg-\[\#11141b\] {
+  background-color: #1e2026 !important;
+}
+
+/* Slightly darker sidebar for clear visual separation without changing dimensions */
+aside.border-r {
+  background-color: #0e0f12 !important;
+}
+
+/* Refine header to clean enterprise charcoal */
+header {
+  background-color: #14161a !important;
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.03), 0 8px 24px -16px rgba(0, 0, 0, 0.7) !important;
+}
+
+/* Soften card shadows from heavy dark glows to subtle enterprise depth */
+.shadow-lg,
+.shadow-xl,
+.shadow-2xl {
+  --tw-shadow-color: rgba(0, 0, 0, 0.35);
+}
+
+/* Remove distracting bounce/pulse animations on header emergency button */
+header button .animate-bounce {
+  animation: none;
+}
+
+/* Subtle, professional corner radius and border smoothing */
+button,
+input,
+select,
+textarea {
+  transition-property: color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
