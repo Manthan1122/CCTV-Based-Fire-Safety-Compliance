@@ -66,13 +66,18 @@ function formatHazardLabel(alert: CCTVAlert): string {
 }
 
 /**
- * Returns only currently Active (unacknowledged, unresolved) AI hazard alerts,
- * sorted by severity (Critical -> Low) and then latest detection timestamp.
+ * Returns all unresolved AI hazard alerts (Active and Acknowledged, excluding Resolved),
+ * sorted with unacknowledged Active alerts first, then severity (Critical -> Low),
+ * then latest detection timestamp.
  */
 export function getSortedActiveAlerts(alerts: CCTVAlert[]): CCTVAlert[] {
   return alerts
-    .filter((a) => a.status === "Active")
+    .filter((a) => a.status !== "Resolved")
     .sort((a, b) => {
+      const aActiveRank = a.status === "Active" ? 1 : 0;
+      const bActiveRank = b.status === "Active" ? 1 : 0;
+      if (bActiveRank !== aActiveRank) return bActiveRank - aActiveRank;
+
       const sevDiff =
         (SEVERITY_PRIORITY[b.severity] || 0) - (SEVERITY_PRIORITY[a.severity] || 0);
       if (sevDiff !== 0) return sevDiff;

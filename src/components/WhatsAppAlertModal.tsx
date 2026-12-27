@@ -53,7 +53,7 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
   const [popupBlockedUrl, setPopupBlockedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Sync default mode/selection whenever dialog opens
+  // Sync default mode/selection whenever dialog opens or alert list changes
   useEffect(() => {
     if (!isOpen) return;
     setOpenedFeedback(false);
@@ -62,9 +62,11 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
 
     if (activeAlerts.length > 0) {
       setMode("SINGLE");
-      setSelectedAlertId(activeAlerts[0].id);
+      setSelectedAlertId((prev) =>
+        activeAlerts.some((a) => a.id === prev) ? prev : activeAlerts[0].id
+      );
     } else {
-      setMode("MANUAL");
+      setMode("SINGLE");
       setSelectedAlertId("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,21 +77,29 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
   const selectedAlert =
     activeAlerts.find((a) => a.id === selectedAlertId) || activeAlerts[0] || null;
 
+  const hasValidAlertToSend =
+    mode === "MANUAL"
+      ? true
+      : mode === "CONSOLIDATED"
+      ? activeAlerts.length > 1
+      : Boolean(selectedAlert);
+
   const preparedMessage = (() => {
-    if (mode === "MANUAL" || activeAlerts.length === 0) {
+    if (mode === "MANUAL") {
       return buildManualEmergencyMessage(manualNote);
     }
     if (mode === "CONSOLIDATED" && activeAlerts.length > 1) {
       return buildConsolidatedMessage(activeAlerts);
     }
-    return selectedAlert
-      ? buildSingleIncidentMessage(selectedAlert)
-      : buildManualEmergencyMessage(manualNote);
+    return selectedAlert ? buildSingleIncidentMessage(selectedAlert) : "";
   })();
 
-  const whatsappUrl = buildWhatsAppClickToChatUrl(preparedMessage);
+  const whatsappUrl = preparedMessage
+    ? buildWhatsAppClickToChatUrl(preparedMessage)
+    : "";
 
   const handleContinue = () => {
+    if (!hasValidAlertToSend || !whatsappUrl) return;
     setPopupBlockedUrl(null);
     const win = window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     if (!win) {
@@ -152,15 +162,15 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
           {/* No Active Hazard State */}
-          {activeAlerts.length === 0 && (
+          {activeAlerts.length === 0 && mode !== "MANUAL" && (
             <div className="p-3.5 rounded-lg bg-slate-900 border border-slate-700 flex items-start gap-2.5 text-slate-200">
               <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-semibold text-white">
-                  No active AI hazard detected. You can still prepare a manual emergency notification.
+                  No active AI hazard detection available.
                 </p>
                 <p className="text-[11px] text-slate-400 font-mono">
-                  Manual alerts are clearly labeled as MANUAL EMERGENCY ALERT so they cannot be confused with AI detections.
+                  Select an existing incident or trigger a valid CCTV/AI detection before sending an emergency alert. No detection data has been fabricated.
                 </p>
               </div>
             </div>
@@ -295,6 +305,7 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
           )}
 
           {/* Message Preview */}
+          {preparedMessage && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -328,6 +339,7 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
               </pre>
             )}
           </div>
+          )}
 
           {/* Neutral Feedback after opening WhatsApp Web */}
           {openedFeedback && (
@@ -378,7 +390,8 @@ export const WhatsAppAlertModal: React.FC<WhatsAppAlertModalProps> = ({
             <button
               type="button"
               onClick={handleContinue}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-mono font-bold border border-emerald-400/50 flex items-center gap-1.5 transition"
+              disabled={!hasValidAlertToSend}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 disabled:cursor-not-allowed text-white rounded text-xs font-mono font-bold border border-emerald-400/50 flex items-center gap-1.5 transition"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Continue</span>
