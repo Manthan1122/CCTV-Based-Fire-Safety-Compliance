@@ -22,6 +22,7 @@ import {
   CCTVMonitoringSummary,
 } from "../types";
 import { DEFAULT_CAMERAS, createInitialCameraState } from "../data/cameras";
+import { apiUrl } from "../config/api";
 import {
   CCTV_INTERVAL_OPTIONS,
   captureVideoFrame,
@@ -122,7 +123,7 @@ export const CCTVMonitoring: React.FC<CCTVMonitoringProps> = ({
     setCatalogError(null);
 
     try {
-      const response = await fetch("/api/cameras");
+      const response = await fetch(apiUrl("/api/cameras"));
       if (!response.ok) {
         throw new Error(`Camera catalog request failed (HTTP ${response.status}).`);
       }
@@ -132,7 +133,10 @@ export const CCTVMonitoring: React.FC<CCTVMonitoringProps> = ({
         throw new Error(data.error || "Invalid camera catalog response from server.");
       }
 
-      const fetched: CameraFeed[] = data.cameras;
+      const fetched: CameraFeed[] = data.cameras.map((cam: CameraFeed) => ({
+        ...cam,
+        streamUrl: apiUrl(cam.streamUrl),
+      }));
       setCameras(fetched);
 
       setCameraStates((prev) => {
@@ -191,7 +195,7 @@ export const CCTVMonitoring: React.FC<CCTVMonitoringProps> = ({
       lastAttemptRef.current[cameraId] = Date.now();
 
       try {
-        const response = await fetch("/api/cctv/analyze-frame", {
+        const response = await fetch(apiUrl("/api/cctv/analyze-frame"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

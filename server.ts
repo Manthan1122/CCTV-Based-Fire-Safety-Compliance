@@ -242,6 +242,67 @@ function computeCCTVSummaryAndEmergencyStatus() {
   };
 }
 
+function normalizeOrigin(raw: string): string {
+  return raw.trim().replace(/\/+$/, "").toLowerCase();
+}
+
+const LOCAL_DEV_ORIGINS = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
+const CONFIGURED_FRONTEND_ORIGINS = String(process.env.FRONTEND_URL || "")
+  .split(",")
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const ALLOWED_CORS_ORIGINS = new Set<string>(
+  process.env.NODE_ENV === "production"
+    ? CONFIGURED_FRONTEND_ORIGINS
+    : [...CONFIGURED_FRONTEND_ORIGINS, ...LOCAL_DEV_ORIGINS]
+);
+
+app.use((req, res, next) => {
+  const originHeader = req.headers.origin;
+  if (!originHeader) {
+    return next();
+  }
+
+  const normalizedOrigin = normalizeOrigin(originHeader);
+  const isAllowed = ALLOWED_CORS_ORIGINS.has(normalizedOrigin);
+
+  if (isAllowed) {
+    res.setHeader("Access-Control-Allow-Origin", originHeader);
+    res.setHeader("Vary", "Origin");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD"
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, Range"
+    );
+    res.setHeader(
+      "Access-Control-Expose-Headers",
+      "Content-Range, Accept-Ranges, Content-Length"
+    );
+  }
+
+  if (req.method === "OPTIONS") {
+    return isAllowed
+      ? res.sendStatus(204)
+      : res.status(403).json({ success: false, error: "CORS origin not allowed" });
+  }
+
+  if (!isAllowed && req.path.startsWith("/api/")) {
+    return res.status(403).json({ success: false, error: "CORS origin not allowed" });
+  }
+
+  return next();
+});
+
 app.use(express.json({ limit: "20mb" }));
 
 // Lazy init for Gemini AI Client

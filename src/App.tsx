@@ -30,6 +30,7 @@ import {
   buildTrendPointFromImage,
 } from "./data/riskAssessment";
 import { saveCCTVAlertDetection } from "./lib/firestoreHistory";
+import { apiUrl } from "./config/api";
 
 const EMPTY_CCTV_SUMMARY: CCTVMonitoringSummary = {
   camerasWithActiveHazards: 0,
@@ -128,7 +129,7 @@ export default function App() {
 
   const syncCCTVStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/cctv/monitoring/status");
+      const res = await fetch(apiUrl("/api/cctv/monitoring/status"));
       if (!res.ok) return;
       const data = await res.json();
       if (data?.success) {
@@ -144,11 +145,16 @@ export default function App() {
     // Preload camera catalog availability so Risk Assessment shows real status even before visiting CCTV tab
     void (async () => {
       try {
-        const res = await fetch("/api/cameras");
+        const res = await fetch(apiUrl("/api/cameras"));
         if (!res.ok) return;
         const data = await res.json();
         if (data?.success && Array.isArray(data.cameras)) {
-          setCameras(data.cameras);
+          setCameras(
+            data.cameras.map((cam: CameraFeed) => ({
+              ...cam,
+              streamUrl: apiUrl(cam.streamUrl),
+            }))
+          );
         }
       } catch {
         // Keep defaults without inventing offline/online state
@@ -166,7 +172,7 @@ export default function App() {
   const handleToggleCCTVMonitoring = useCallback(
     async (enabled: boolean) => {
       try {
-        const res = await fetch("/api/cctv/monitoring/control", {
+        const res = await fetch(apiUrl("/api/cctv/monitoring/control"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled }),
@@ -185,7 +191,7 @@ export default function App() {
   const handleChangeCCTVInterval = useCallback(
     async (intervalMs: number) => {
       try {
-        const res = await fetch("/api/cctv/monitoring/control", {
+        const res = await fetch(apiUrl("/api/cctv/monitoring/control"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ intervalMs }),
@@ -204,9 +210,12 @@ export default function App() {
   const handleAcknowledgeAlert = useCallback(
     async (alertId: string) => {
       try {
-        const res = await fetch(`/api/cctv/alerts/${encodeURIComponent(alertId)}/acknowledge`, {
-          method: "POST",
-        });
+        const res = await fetch(
+          apiUrl(`/api/cctv/alerts/${encodeURIComponent(alertId)}/acknowledge`),
+          {
+            method: "POST",
+          }
+        );
         const data = await res.json().catch(() => null);
         if (res.ok && data?.success) {
           applyCCTVPayload(data);
@@ -221,11 +230,14 @@ export default function App() {
   const handleResolveAlert = useCallback(
     async (alertId: string) => {
       try {
-        const res = await fetch(`/api/cctv/alerts/${encodeURIComponent(alertId)}/resolve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reason: "Marked as resolved by operator." }),
-        });
+        const res = await fetch(
+          apiUrl(`/api/cctv/alerts/${encodeURIComponent(alertId)}/resolve`),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "Marked as resolved by operator." }),
+          }
+        );
         const data = await res.json().catch(() => null);
         if (res.ok && data?.success) {
           applyCCTVPayload(data);
@@ -239,7 +251,7 @@ export default function App() {
 
   const handleClearResolvedAlerts = useCallback(async () => {
     try {
-      const res = await fetch("/api/cctv/alerts/resolved", {
+      const res = await fetch(apiUrl("/api/cctv/alerts/resolved"), {
         method: "DELETE",
       });
       const data = await res.json().catch(() => null);

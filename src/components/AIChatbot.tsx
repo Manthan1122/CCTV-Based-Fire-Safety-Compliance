@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Bot, Send, User, Sparkles, Loader2, BookOpen, AlertTriangle } from "lucide-react";
 import { ChatMessage } from "../types";
+import { apiUrl } from "../config/api";
 
 export const AIChatbot: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -54,7 +55,7 @@ export const AIChatbot: React.FC = () => {
         text: m.text,
       }));
 
-      const response = await fetch("/api/gemini/chat", {
+      const response = await fetch(apiUrl("/api/gemini/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,

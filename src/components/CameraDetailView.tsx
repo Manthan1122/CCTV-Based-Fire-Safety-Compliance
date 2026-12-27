@@ -248,6 +248,7 @@ export const CameraDetailView: React.FC<CameraDetailViewProps> = ({
               key={`${camera.id}-${reloadKey}`}
               src={camera.available === false ? undefined : videoSrc}
               className="w-full h-full object-contain bg-black"
+              crossOrigin="anonymous"
               preload="auto"
               autoPlay
               muted={state.isMuted}

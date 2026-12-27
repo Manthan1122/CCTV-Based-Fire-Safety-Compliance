@@ -1,4 +1,5 @@
 import { CameraFeed, CameraRuntimeState, CameraStatus } from "../types";
+import { apiUrl } from "../config/api";
 
 export const DEFAULT_CAMERAS: CameraFeed[] = [
   {
@@ -7,7 +8,7 @@ export const DEFAULT_CAMERAS: CameraFeed[] = [
     location: "Block A - Floor 1 Corridor",
     filename: "Corridor.mp4",
     feedType: "Recorded Demo Feed",
-    streamUrl: "/api/videos/Corridor.mp4",
+    streamUrl: apiUrl("/api/videos/Corridor.mp4"),
   },
   {
     id: "CAM-02",
@@ -15,7 +16,7 @@ export const DEFAULT_CAMERAS: CameraFeed[] = [
     location: "Block A - Emergency Wing",
     filename: "Emergency_Ward.mp4",
     feedType: "Recorded Demo Feed",
-    streamUrl: "/api/videos/Emergency_Ward.mp4",
+    streamUrl: apiUrl("/api/videos/Emergency_Ward.mp4"),
   },
   {
     id: "CAM-03",
@@ -23,7 +24,7 @@ export const DEFAULT_CAMERAS: CameraFeed[] = [
     location: "Main Building - Ground Floor",
     filename: "Hospital_Lobby.mp4",
     feedType: "Recorded Demo Feed",
-    streamUrl: "/api/videos/Hospital_Lobby.mp4",
+    streamUrl: apiUrl("/api/videos/Hospital_Lobby.mp4"),
   },
   {
     id: "CAM-04",
@@ -31,7 +32,7 @@ export const DEFAULT_CAMERAS: CameraFeed[] = [
     location: "Exterior - North Parking Lot",
     filename: "Parking.mp4",
     feedType: "Recorded Demo Feed",
-    streamUrl: "/api/videos/Parking.mp4",
+    streamUrl: apiUrl("/api/videos/Parking.mp4"),
   },
 ];
 

@@ -36,6 +36,7 @@ import {
   formatAnalysisTimestamp,
 } from "../data/hazardDetection";
 import { saveUploadedImageHazardDetection } from "../lib/firestoreHistory";
+import { apiUrl } from "../config/api";
 
 interface AIAnalyzerProps {
   selectedZoneFromDashboard?: Zone | null;
@@ -224,7 +225,7 @@ export const AIAnalyzer: React.FC<AIAnalyzerProps> = ({
     try {
       const dataUrl = await readFileAsDataUrl(selectedFile);
 
-      const response = await fetch("/api/gemini/analyze-fire-hazard", {
+      const response = await fetch(apiUrl("/api/gemini/analyze-fire-hazard"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
